@@ -10,14 +10,12 @@ Google Cloud STS, the only endpoint supported so far. It implements substrate's 
 
 ## How it works
 
-For a credential URI naming a profile, the provider:
+For a credential URI naming a configured profile, the provider:
 
-1. refuses the request unless the policy grants the profile to the actor's
-   atespace;
-2. mints the actor's JWT through ate-api-server's `Control.MintActorJwt`, with
+1. mints the actor's JWT through ate-api-server's `Control.MintActorJwt`, with
    the profile's `audience` as its `aud`;
-3. exchanges it at the profile's `tokenUrl` for an access token;
-4. caches the token per (atespace, actor, profile) until its expiry minus
+2. exchanges it at the profile's `tokenUrl` for an access token;
+3. caches the token per (atespace, actor, profile) until its expiry minus
    max(lifetime/3, 30s), for at most an hour, or for 60s if the endpoint
    returned no `expires_in`, and returns it to the egress gateway.
 
@@ -35,18 +33,17 @@ ports, queries, fragments and percent-encoding are refused.
 
 ## Configuration
 
-`config/config-example.yaml` is a ConfigMap holding the profiles and the
-atespace policy. The provider reads it only at startup, so restart the
-Deployment after changing it.
+`config/config-example.yaml` is a ConfigMap holding the provider's profiles.
+The provider reads it only at startup, so restart the Deployment after changing
+it.
 
 | Field | Meaning |
 | --- | --- |
 | `providerName` | Host of the `ate-secret://` URIs the provider serves; a lowercase DNS-1123 subdomain |
-| `profiles[].name` | Referenced from the credential URI and the policy |
+| `profiles[].name` | Referenced from the credential URI |
 | `profiles[].tokenUrl` | Must be `https://sts.googleapis.com/v1/token` |
 | `profiles[].audience` | RFC 8693 `audience` and the minted actor JWT's `aud`: the workload identity pool provider's resource name, `//iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER` |
 | `profiles[].scopes` | RFC 8693 `scope`; at least one |
-| `policy.atespaces` | Profiles each atespace may use; an atespace not listed gets none |
 
 ## Security model
 
@@ -57,8 +54,13 @@ Deployment after changing it.
 - **The provider holds ate-api-server's `egress_gateway` role.** That is the
   only role that can call `MintActorJwt`, and it also lets the provider list
   and get every actor and read every actor's egress policy, in every atespace.
-- **Each atespace gets only the profiles its policy grants.** Requests for other
-  profiles are refused with `PermissionDenied` before any JWT is minted.
+- **Any actor may use any configured profile; authorization lives at the token
+  endpoint and relying parties.** The provider holds no credentials of its own:
+  it mints an actor JWT (`sub: actor/<atespace>/<name>`) and exchanges it
+  without client authentication. Grant IAM roles only to specific actors
+  (`subject/<atespace>/<name>`) or atespaces (`attribute.atespace/<atespace>`),
+  never to the whole pool; add an atespace check to the OIDC provider's
+  `--attribute-condition` to block token issuance for other atespaces as well.
 - **Tokens outlive changes made after they're cached.** A cached token is
   served until its refresh time, about 40 minutes for Google Cloud STS, even
   if the token endpoint revokes the grant, or the actor is deleted and
@@ -66,8 +68,6 @@ Deployment after changing it.
 - **The provider calls only Google Cloud STS.** It ignores `HTTP(S)_PROXY`,
   and `config/networkpolicy.yaml` allows egress only to ate-api-server, DNS
   and public addresses on port 443.
-- **The token endpoint decides the rest.** What a token can reach is whatever
-  the endpoint's issuer grants the actor's federated identity.
 
 ## Install
 
@@ -156,8 +156,8 @@ Releases ship no `ate-setup` binary, so steps 4 and 5 run it with
      --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/attribute.atespace/team-a"
    ```
 
-2. **Configure the provider.** Edit `config/config-example.yaml`: set each
-   profile's `audience` to `$AUDIENCE` and grant profiles to atespaces. Then
+2. **Configure the provider.** Edit `config/config-example.yaml` to set each
+   profile's `audience` to `$AUDIENCE`, then
    `kubectl apply -f config/config-example.yaml`.
 3. **Deploy:** `KO_DOCKER_REPO=<registry> make deploy`. The cluster's nodes
    must be able to pull from `<registry>`.
@@ -214,9 +214,9 @@ send `Authorization` with a placeholder value:
 curl -H 'Authorization: placeholder' https://storage.googleapis.com/storage/v1/b/BUCKET/o
 ```
 
-Without the header the request goes out with no token. A request for a
-profile the actor's atespace isn't granted gets a 403, and one made while the
-provider or STS is down gets a retryable 503.
+Without the header the request goes out with no token. A request for an unknown
+profile gets a 403, and one made while the provider or STS is down gets a
+retryable 503.
 
 ## Flags
 
@@ -224,7 +224,7 @@ provider or STS is down gets a retryable 503.
 |---|---|---|
 | `--listen-address` | `:50051` | gRPC listen address |
 | `--health-address` | `:9090` | HTTP address for `/healthz` and `/readyz` |
-| `--config` | required | Profiles and policy file |
+| `--config` | required | Profiles configuration file |
 | `--server-cred-bundle` | required | Serving credential bundle: PKCS#8 key and certificate chain |
 | `--client-ca-file` | required | Trust bundle the caller's certificate must chain to |
 | `--injector-identity` | required | SPIFFE ID of substrate's egress gateway, the only caller accepted |

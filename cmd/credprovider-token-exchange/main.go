@@ -51,7 +51,7 @@ var (
 	serverBundle     = flag.String("server-cred-bundle", "", "credential bundle (PKCS#8 key and certificate chain) presented for serving TLS (required)")
 	clientCAFile     = flag.String("client-ca-file", "", "trust bundle the caller's client certificate must chain to (required)")
 	injectorIdentity = flag.String("injector-identity", "", "SPIFFE ID the caller's client certificate must carry: substrate's egress gateway (required)")
-	configFile       = flag.String("config", "", "profiles and policy file (required)")
+	configFile       = flag.String("config", "", "profiles configuration file (required)")
 	ateapiAddr       = flag.String("ateapi-address", "", "gRPC target of ate-api-server (required)")
 	ateapiCAFile     = flag.String("ateapi-ca-file", "", "trust bundle the ate-api-server certificate must chain to (required)")
 	ateapiClientCert = flag.String("ateapi-client-cert", "", "credential bundle presented to ate-api-server (required)")

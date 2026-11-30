@@ -12,8 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package config loads and validates the provider's token exchange profiles
-// and the atespace→profile policy.
+// Package config loads and validates the provider's token exchange profiles.
 package config
 
 import (
@@ -44,13 +43,11 @@ type Config struct {
 	// ProviderName is the host of the ate-secret:// URIs this provider serves.
 	ProviderName string    `json:"providerName"`
 	Profiles     []Profile `json:"profiles"`
-	Policy       Policy    `json:"policy"`
 
 	profiles map[string]*Profile
-	allowed  map[string]map[string]bool
 }
 
-// Profile is one RFC 8693 token exchange an actor may be granted.
+// Profile is one RFC 8693 token exchange.
 type Profile struct {
 	Name string `json:"name"`
 	// TokenURL must be GCPSTSURL.
@@ -60,11 +57,6 @@ type Profile struct {
 	// resource name.
 	Audience string   `json:"audience"`
 	Scopes   []string `json:"scopes"`
-}
-
-// Policy grants profiles to atespaces. Anything not listed is denied.
-type Policy struct {
-	Atespaces map[string][]string `json:"atespaces"`
 }
 
 // Load reads and validates the config file at path.
@@ -108,20 +100,6 @@ func (c *Config) validate() error {
 			continue
 		}
 		c.profiles[p.Name] = p
-	}
-	c.allowed = make(map[string]map[string]bool, len(c.Policy.Atespaces))
-	for atespace, names := range c.Policy.Atespaces {
-		if len(validation.IsDNS1123Label(atespace)) != 0 {
-			errs = append(errs, fmt.Errorf("policy.atespaces: %q is not a valid atespace name", atespace))
-		}
-		granted := make(map[string]bool, len(names))
-		for _, n := range names {
-			if _, ok := c.profiles[n]; !ok {
-				errs = append(errs, fmt.Errorf("policy.atespaces[%s]: unknown profile %q", atespace, n))
-			}
-			granted[n] = true
-		}
-		c.allowed[atespace] = granted
 	}
 	return errors.Join(errs...)
 }
@@ -174,9 +152,4 @@ func isScopeToken(s string) bool {
 func (c *Config) Profile(name string) (*Profile, bool) {
 	p, ok := c.profiles[name]
 	return p, ok
-}
-
-// Allowed reports whether the policy grants profile to atespace.
-func (c *Config) Allowed(atespace, profile string) bool {
-	return c.allowed[atespace][profile]
 }

@@ -197,22 +197,17 @@ type flight struct {
 	exchanged bool
 }
 
-// fetch authorizes the request and returns a token and where it came from:
-// the cache ("hit"), an exchange this call ran ("miss"), an exchange another
-// call ran ("shared"), or none because the caller gave up ("abandoned").
+// fetch returns a token and where it came from: the cache ("hit"), an exchange
+// this call ran ("miss"), an exchange another call ran ("shared"), or none
+// because the caller gave up ("abandoned").
 func (s *Server) fetch(ctx context.Context, actorID, profileName string) (string, string, error) {
 	atespace, name, err := parseActorSPIFFEID(actorID)
 	if err != nil {
 		return "", "", status.Errorf(codes.PermissionDenied, "invalid actor SPIFFE ID: %v", err)
 	}
-	// The policy check stays ahead of the cache lookup, so a cached token is
-	// never served to an atespace the policy doesn't grant it.
-	if !s.cfg.Allowed(atespace, profileName) {
-		return "", "", status.Errorf(codes.PermissionDenied, "atespace %q is not granted profile %q", atespace, profileName)
-	}
 	profile, ok := s.cfg.Profile(profileName)
 	if !ok {
-		return "", "", status.Errorf(codes.Internal, "granted profile %q is not configured", profileName)
+		return "", "", status.Errorf(codes.NotFound, "unknown profile %q", profileName)
 	}
 
 	key := cacheKey{atespace, name, profileName}

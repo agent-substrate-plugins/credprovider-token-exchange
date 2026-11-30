@@ -181,7 +181,7 @@ if [[ "${REPO}" == "${UPSTREAM_REPO}" ]]; then
   notes+=$'\n\n## Install\n\n'
   notes+="Requires substrate ${MIN_SUBSTRATE}. Do steps 1 and 2 of [Install](https://github.com/${REPO}/blob/${tag}/README.md#install)"
   notes+=" (step 2 applies [\`config/config-example.yaml\`](https://github.com/${REPO}/blob/${tag}/config/config-example.yaml)"
-  notes+=" with your audience and atespace grants; the manifest leaves it out, and the provider does not start without it),"
+  notes+=" with your audience; the manifest leaves it out, and the provider does not start without it),"
   notes+=" then apply the release manifest in place of step 3's \`make deploy\`:"
   notes+=$'\n\n```sh\n'
   notes+="curl -fsSLO https://github.com/${REPO}/releases/download/${tag}/${RELEASE_MANIFEST}"$'\n'
