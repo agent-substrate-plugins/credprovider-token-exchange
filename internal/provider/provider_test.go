@@ -65,9 +65,6 @@ profiles:
   tokenUrl: https://sts.googleapis.com/v1/token
   audience: ` + audience + `
   scopes: ["read"]
-policy:
-  atespaces:
-    team-a: ["api"]
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -172,20 +169,18 @@ func fetch(s *Server, uri, actor string) (string, error) {
 	return string(resp.GetOpaqueBytes()), err
 }
 
-func TestFetchSecretPolicy(t *testing.T) {
+func TestFetchSecretValidation(t *testing.T) {
 	m := &fakeMinter{}
 	s := newServer(t, m, &fakeExchanger{lifetime: time.Hour})
 	for name, tc := range map[string]struct {
 		uri, actor string
 		want       codes.Code
 	}{
-		"granted":           {apiURI, actorID, codes.OK},
-		"bad uri":           {"ate-secret://nope/token-exchange/api", actorID, codes.InvalidArgument},
-		"bad actor":         {apiURI, "spiffe://cluster.local/ns/x/sa/y", codes.PermissionDenied},
-		"unknown profile":   {"ate-secret://sts/token-exchange/missing", actorID, codes.PermissionDenied},
-		"profile not given": {"ate-secret://sts/token-exchange/other", actorID, codes.PermissionDenied},
-		"atespace not given": {apiURI,
-			"spiffe://substrate-actor.local/actor/team-b/agent-1", codes.PermissionDenied},
+		"configured profile": {apiURI, actorID, codes.OK},
+		"other atespace":     {apiURI, "spiffe://substrate-actor.local/actor/team-b/agent-1", codes.OK},
+		"bad uri":            {"ate-secret://nope/token-exchange/api", actorID, codes.InvalidArgument},
+		"bad actor":          {apiURI, "spiffe://cluster.local/ns/x/sa/y", codes.PermissionDenied},
+		"unknown profile":    {"ate-secret://sts/token-exchange/missing", actorID, codes.NotFound},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := fetch(s, tc.uri, tc.actor); status.Code(err) != tc.want {
@@ -193,8 +188,8 @@ func TestFetchSecretPolicy(t *testing.T) {
 			}
 		})
 	}
-	if got := m.calls.Load(); got != 1 {
-		t.Errorf("minter called %d times, want 1", got)
+	if got := m.calls.Load(); got != 2 {
+		t.Errorf("minter called %d times, want 2", got)
 	}
 }
 
@@ -253,13 +248,18 @@ func TestFetchSecretCacheLifetime(t *testing.T) {
 func TestFetchSecretCachesPerActor(t *testing.T) {
 	ex := &fakeExchanger{lifetime: time.Hour}
 	s := newServer(t, &fakeMinter{}, ex)
-	for _, actor := range []string{actorID, "spiffe://substrate-actor.local/actor/team-a/agent-2", actorID} {
+	for _, actor := range []string{
+		actorID,
+		"spiffe://substrate-actor.local/actor/team-a/agent-2",
+		"spiffe://substrate-actor.local/actor/team-b/agent-1",
+		actorID,
+	} {
 		if _, err := fetch(s, apiURI, actor); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := ex.calls.Load(); got != 2 {
-		t.Errorf("exchanges = %d, want 2 (one per actor)", got)
+	if got := ex.calls.Load(); got != 3 {
+		t.Errorf("exchanges = %d, want 3 (one per actor)", got)
 	}
 }
 
@@ -403,46 +403,6 @@ func TestFetchSecretErrorsAreNotCached(t *testing.T) {
 			}
 		})
 	})
-}
-
-func TestFetchSecretPolicyCheckedOnWarmCache(t *testing.T) {
-	ex := &fakeExchanger{lifetime: time.Hour}
-	s := newServer(t, &fakeMinter{}, ex)
-	if _, err := fetch(s, apiURI, actorID); err != nil {
-		t.Fatal(err)
-	}
-
-	// An actor of the same name in an atespace not granted the profile.
-	if _, err := fetch(s, apiURI, "spiffe://substrate-actor.local/actor/team-b/agent-1"); status.Code(err) != codes.PermissionDenied {
-		t.Errorf("ungranted atespace: got %v, want PermissionDenied", err)
-	}
-
-	// The cached actor itself, once the policy no longer grants the profile.
-	revoked, err := config.Parse([]byte(`
-providerName: sts
-profiles:
-- name: api
-  tokenUrl: https://sts.googleapis.com/v1/token
-  audience: ` + audience + `
-  scopes: ["read"]
-- name: other
-  tokenUrl: https://sts.googleapis.com/v1/token
-  audience: ` + audience + `
-  scopes: ["read"]
-policy:
-  atespaces:
-    team-a: ["other"]
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.cfg = revoked
-	if _, err := fetch(s, apiURI, actorID); status.Code(err) != codes.PermissionDenied {
-		t.Errorf("revoked grant with a cached token: got %v, want PermissionDenied", err)
-	}
-	if got := ex.calls.Load(); got != 1 {
-		t.Errorf("exchanges = %d, want 1", got)
-	}
 }
 
 func TestRunFlightRecheckFindsCachedToken(t *testing.T) {

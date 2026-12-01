@@ -32,10 +32,6 @@ profiles:
   tokenUrl: https://sts.googleapis.com/v1/token
   audience: //iam.googleapis.com/projects/456/locations/global/workloadIdentityPools/p/providers/q
   scopes: ["https://www.googleapis.com/auth/devstorage.read_only"]
-policy:
-  atespaces:
-    team-a: ["gcp", "other"]
-    team-b: ["gcp"]
 `
 
 func TestParseValid(t *testing.T) {
@@ -46,19 +42,11 @@ func TestParseValid(t *testing.T) {
 	if _, ok := c.Profile("gcp"); !ok {
 		t.Fatal("profile gcp not found")
 	}
-	for _, tc := range []struct {
-		atespace, profile string
-		want              bool
-	}{
-		{"team-a", "gcp", true},
-		{"team-a", "other", true},
-		{"team-b", "gcp", true},
-		{"team-b", "other", false},
-		{"team-c", "gcp", false},
-	} {
-		if got := c.Allowed(tc.atespace, tc.profile); got != tc.want {
-			t.Errorf("Allowed(%q, %q) = %v, want %v", tc.atespace, tc.profile, got, tc.want)
-		}
+	if _, ok := c.Profile("other"); !ok {
+		t.Fatal("profile other not found")
+	}
+	if _, ok := c.Profile("missing"); ok {
+		t.Fatal("unexpected profile missing found")
 	}
 }
 
@@ -76,8 +64,6 @@ func TestParseInvalid(t *testing.T) {
 		"other token url":      {"- name: other\n  tokenUrl: https://sts.googleapis.com/v1/token", "- name: other\n  tokenUrl: https://sts.example.com/token", "must be https://sts.googleapis.com/v1/token"},
 		"bad profile name":     {"- name: gcp\n", "- name: GCP\n", "DNS label"},
 		"duplicate profile":    {"- name: other", "- name: gcp", "duplicate"},
-		"unknown policy ref":   {`team-b: ["gcp"]`, `team-b: ["nope"]`, "unknown profile"},
-		"bad atespace":         {"team-b:", "Team_B:", "atespace"},
 		"no audience":          {otherAudience + "\n", "", "audience is required"},
 		"long audience":        {otherAudience, "  audience: //" + strings.Repeat("a", 600), "audience is required"},
 		"audience with space":  {otherAudience, `  audience: "//iam.googleapis.com/projects/456/a b"`, "printable ASCII"},

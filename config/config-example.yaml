@@ -27,6 +27,3 @@ data:
       tokenUrl: https://sts.googleapis.com/v1/token
       audience: //iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER
       scopes: ["https://www.googleapis.com/auth/cloud-platform"]
-    policy:
-      atespaces:
-        team-a: ["gcp"]
