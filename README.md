@@ -256,3 +256,9 @@ substrate's public `api/` and `pkg/` packages can be imported:
 `internal/credbundle` of substrate's `internal/credbundle`, `internal/mtls` of
 the server credentials in `cmd/credential-provider/kubernetes-secrets`, and
 `internal/ateapiclient` of substrate's `internal/ateapiauth`.
+
+## Community
+
+Meetings, mailing list and chat are in the [community section of the main repository](https://github.com/agent-substrate/substrate#community).
+
+Participation in the Agent Substrate project is governed by the [CNCF Code of Conduct](https://github.com/cncf/foundation/blob/main/code-of-conduct.md).
